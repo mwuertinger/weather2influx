@@ -36,6 +36,21 @@ jobs:
       - name: go test
         run: go test -race ./...
 
+      # Post-quantum TLS (mwuertinger/hal-config#35): Go only offers the hybrid
+      # X25519MLKEM768 key exchange when the go directive in go.mod is >= 1.24.
+      # An older directive (or a //go:debug line) puts tlsmlkem=0, and with it
+      # other weaker TLS defaults, into the binary's DefaultGODEBUG.
+      - name: TLS defaults (no tlsmlkem=0, rsa1024min=0, tlssha1=1)
+        run: |
+          go build -o "$RUNNER_TEMP/godebug-check" .
+          godebug=$(go version -m "$RUNNER_TEMP/godebug-check" | sed -n 's/^\tbuild\tDefaultGODEBUG=//p')
+          echo "DefaultGODEBUG=${godebug:-(empty)}"
+          case ",$godebug," in
+            *,tlsmlkem=0,*|*,rsa1024min=0,*|*,tlssha1=1,*)
+              echo "::error::DefaultGODEBUG weakens TLS; raise the go directive in go.mod to >= 1.25"
+              exit 1 ;;
+          esac
+
       - name: Cross-build for Raspberry Pi (linux/arm v7, static)
         run: go build ./...
         env:
